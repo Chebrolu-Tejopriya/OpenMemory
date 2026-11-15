@@ -57,6 +57,10 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
+// Connector clients may request the conventional favicon URL directly.
+app.get('/favicon.ico', (_req, res) => {
+  res.type('png').sendFile(path.join(__dirname, '..', 'public', 'openmemory-icon.png'));
+});
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 /**
