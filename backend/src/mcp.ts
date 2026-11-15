@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { searchAll, listFolders, listBoards, CatalogResult } from './catalog.js';
 import { browseSupabase } from './supabase-search.js';
 import { browseXBookmarks } from './x-bookmarks.js';
-import { mountMcpOAuth, McpOAuth } from './oauth.js';
+import { mountMcpOAuth, McpOAuth, publicBaseUrl } from './oauth.js';
 
 export interface McpDeps {
   /** Active (non-archived) sticky notes, newest first. */
@@ -54,7 +54,13 @@ function matchName(names: string[], wanted: string): string | undefined {
 
 function buildServer(deps: McpDeps): McpServer {
   const server = new McpServer(
-    { name: 'openmemory', version: '1.0.0' },
+    {
+      name: 'openmemory',
+      title: 'OpenMemory',
+      version: '1.0.0',
+      websiteUrl: 'https://openmemory.vercel.app',
+      icons: [{ src: new URL('openmemory-icon.png', publicBaseUrl()).href, mimeType: 'image/png', sizes: ['128x128'] }],
+    },
     { instructions: 'OpenMemory is the user\'s personal inspiration library: Chrome bookmarks (grouped in folders), Pinterest pins (grouped in boards) and X bookmarks. Use search_inspirations to find references for the task at hand, then get_image to actually look at a pin or post image before borrowing from its design.' }
   );
 

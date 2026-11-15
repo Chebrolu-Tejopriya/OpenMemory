@@ -37,7 +37,7 @@ export interface McpOAuth {
 }
 
 /** Public origin of this backend. Render sets RENDER_EXTERNAL_URL itself. */
-function publicBaseUrl(): URL {
+export function publicBaseUrl(): URL {
   const raw = process.env.MCP_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT || 3000}`;
   return new URL(raw.replace(/\/+$/, '') + '/');
 }
@@ -48,6 +48,7 @@ function loginPage(opts: { clientName: string; returnHost: string; login: string
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Connect to OpenMemory</title>
+<link rel="icon" type="image/png" href="/openmemory-icon.png">
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; background: #f4f4f1; color: #1c1c1a; }
@@ -64,6 +65,7 @@ function loginPage(opts: { clientName: string; returnHost: string; login: string
   }
 </style></head>
 <body><main>
+  <img src="/openmemory-icon.png" width="64" height="64" alt="OpenMemory">
   <h1>Connect to OpenMemory</h1>
   <p><strong>${escapeHtml(opts.clientName)}</strong> wants to read your saved inspirations. After signing in you will be sent back to <strong>${escapeHtml(opts.returnHost)}</strong>.</p>
   ${opts.error ? `<p class="error" role="alert">${escapeHtml(opts.error)}</p>` : ''}
