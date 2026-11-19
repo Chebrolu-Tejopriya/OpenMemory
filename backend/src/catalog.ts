@@ -10,7 +10,9 @@ import type { SearchResult } from './search.js';
 const TTL = {
   SEARCH: 600,    // 10 min — search results
   FOLDERS: 3600,  // 1 hr — folder list rarely changes
-  BOARDS: 86400,  // 24 hr — board list rarely changes
+  // The extension writes new boards straight to Supabase, so nothing here can
+  // invalidate this key. Keep it short; the query reads one row per board.
+  BOARDS: 300,    // 5 min
 };
 
 export type CatalogResult = Omit<SearchResult, 'intent'> & { description?: string; author?: string };
@@ -50,9 +52,9 @@ export async function listFolders(): Promise<string[]> {
 }
 
 export async function listBoards(): Promise<string[]> {
-  const cached = await getCache<string[]>('boards');
+  const cached = await getCache<string[]>('boards:v2');
   if (cached) return cached;
   const boards = await getSupabaseBoards();
-  await setCache('boards', boards, TTL.BOARDS);
+  await setCache('boards:v2', boards, TTL.BOARDS);
   return boards;
 }
