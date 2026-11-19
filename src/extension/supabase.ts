@@ -645,17 +645,6 @@ export function updateSyncStatus(updates: Partial<SyncStatus>): void {
 
 // ============== PINTEREST PIN SYNC OPERATIONS ==============
 
-export interface PinterestPinPayload {
-  pin_id: string;
-  board_name: string;
-  board_url?: string;
-  title?: string;
-  description?: string;
-  pin_url: string;
-  image_url?: string;
-  image?: string;
-}
-
 export interface PinterestBoardRow {
   id?: string;
   board_name: string | null;
@@ -722,104 +711,6 @@ async function getSupabaseCount(endpoint: string): Promise<number> {
     return 0;
   } catch {
     return 0;
-  }
-}
-
-/**
- * UPSERT a Pinterest pin to Supabase using pin_url as unique key
- */
-export async function upsertPinterestPin(
-  pin: PinterestPinPayload,
-  forceEmbedding = false
-): Promise<{ success: boolean; error?: string }> {
-  const config = await getSupabaseConfig();
-
-  if (!config) {
-    return { success: false, error: 'Supabase not configured' };
-  }
-
-  try {
-    // Check if pin exists and if title changed
-    const { data: existing } = await supabaseRequest<SupabasePinterestPin[]>(
-      `pinterest_pins?pin_url=eq.${encodeURIComponent(pin.pin_url)}&select=id,title`
-    );
-
-    const existingPin = existing?.[0];
-    const titleChanged = existingPin && existingPin.title !== pin.title;
-    const needsEmbedding = forceEmbedding || !existingPin || titleChanged || !existingPin.embedding;
-
-    // Generate embedding if needed (non-blocking)
-    let embedding: number[] | null = null;
-    if (needsEmbedding) {
-      const titleText = pin.title || '';
-      const boardText = pin.board_name || '';
-      const descriptionText = pin.description || '';
-      const tagsText = '';
-      let textForEmbedding = `Title: ${titleText}
-Board: ${boardText}
-Description: ${descriptionText}
-Tags: ${tagsText}
-Category: UI design inspiration
-Use case: web design, app design`.trim();
-
-      const combinedText = `${titleText} ${boardText} ${descriptionText}`.toLowerCase();
-      if (combinedText.includes('fintech') || combinedText.includes('finance') || combinedText.includes('bank')) {
-        textForEmbedding = `${textForEmbedding}
-Keywords: fintech, finance, dashboard, banking UI, mobile app`;
-      }
-
-      if (textForEmbedding.length > 0) {
-        try {
-          embedding = await generateEmbedding(textForEmbedding);
-        } catch {
-          embedding = null;
-        }
-        console.log('Embedding success:', !!embedding);
-      }
-    }
-
-    // Prepare payload
-    const payload: Record<string, unknown> = {
-      pin_id: pin.pin_id,
-      board_name: pin.board_name,
-      board_url: pin.board_url || null,
-      title: pin.title || null,
-      description: pin.description || null,
-      pin_url: pin.pin_url,
-      image_url: pin.image_url || null,
-      image: pin.image || null,
-      synced_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    };
-
-    if (embedding) {
-      payload.embedding = embedding;
-    }
-
-    // UPSERT using Supabase's on_conflict
-    const requestPayload = { ...payload, embedding: embedding || null };
-
-    const { error } = await supabaseRequest<SupabasePinterestPin[]>(
-      'pinterest_pins?on_conflict=pin_url',
-      {
-        method: 'POST',
-        headers: {
-          'Prefer': 'resolution=merge-duplicates,return=minimal'
-        },
-        body: JSON.stringify(requestPayload)
-      }
-    );
-
-    if (error) {
-      console.log({ pin_url: pin.pin_url, error });
-      return { success: false, error };
-    }
-
-    return { success: true };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    console.log({ pin_url: pin.pin_url, error: message });
-    return { success: false, error: message };
   }
 }
 
@@ -1005,43 +896,6 @@ export async function getPinterestNullEmbeddingCount(): Promise<number> {
 
   if (error) return 0;
   return count ?? 0;
-}
-
-/**
- * Bulk upsert Pinterest pins (for sync)
- */
-export async function bulkUpsertPinterestPins(
-  pins: PinterestPinPayload[],
-  onProgress?: (processed: number, total: number) => void
-): Promise<{ success: number; failed: number }> {
-  const BATCH_SIZE = 10;
-  let success = 0;
-  let failed = 0;
-
-  for (let i = 0; i < pins.length; i += BATCH_SIZE) {
-    const batch = pins.slice(i, i + BATCH_SIZE);
-
-    const results = await Promise.all(
-      batch.map(p => upsertPinterestPin(p))
-    );
-
-    for (const result of results) {
-      if (result.success) {
-        success++;
-      } else {
-        failed++;
-      }
-    }
-
-    onProgress?.(Math.min(i + BATCH_SIZE, pins.length), pins.length);
-
-    // Small delay between batches to avoid rate limiting
-    if (i + BATCH_SIZE < pins.length) {
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  }
-
-  return { success, failed };
 }
 
 /**
