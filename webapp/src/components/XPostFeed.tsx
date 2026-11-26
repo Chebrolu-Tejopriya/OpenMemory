@@ -14,7 +14,11 @@ export default function XPostFeed({ result }: { result: SearchResult }) {
   return (
     <article className="min-w-0 rounded-2xl border border-[#5b9888]/15 bg-white/85 p-4 sm:p-5 shadow-sm sm:p-6">
       <div className="mb-4 flex items-center gap-3">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#edf5f2] text-lg">𝕏</span>
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#edf5f2]">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+            <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933Zm-1.29 19.49h2.039L6.487 3.24H4.3l13.31 17.403Z" />
+          </svg>
+        </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-[#303c37]">{author}</p>
         </div>
