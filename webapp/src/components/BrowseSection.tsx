@@ -60,13 +60,14 @@ export default function BrowseSection({ folders, boards, loading = false, constr
       const data = await res.json();
       if (signal.aborted) return;
       setCards(
-        data.results.map((r: { title: string; url: string; folder: string | null; source: string; imageUrl: string | null; description?: string; author?: string }, i: number) => ({
+        data.results.map((r: { title: string; url: string; folder: string | null; source: string; imageUrl: string | null; videoUrl?: string | null; description?: string; author?: string }, i: number) => ({
           id: `browse-${i}-${r.url}`,
           title: r.title,
           folder: r.folder || item,
           url: r.url,
           source: r.source === "x" ? "x" : r.source.includes("chrome") ? "chrome" : "pinterest",
           imageUrl: r.imageUrl || undefined,
+          videoUrl: r.videoUrl || undefined,
           description: r.description,
           author: r.author,
         }))

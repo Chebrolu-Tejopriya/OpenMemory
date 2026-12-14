@@ -1,4 +1,5 @@
 import Image from "next/image";
+import type Hls from "hls.js";
 import { useState, useRef, useEffect } from "react";
 
 export interface SearchResult {
@@ -6,6 +7,7 @@ export interface SearchResult {
   title: string;
   folder: string;
   imageUrl?: string;
+  videoUrl?: string;
   url: string;
   source: "chrome" | "pinterest" | "x";
   description?: string;
@@ -57,7 +59,7 @@ export default function SearchResultCard({ result, revealDelay = 0 }: SearchResu
   const [pinImgError, setPinImgError] = useState(false);
 
   // Scroll reveal
-  const cardRef = useRef<HTMLAnchorElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
   const [revealed, setRevealed] = useState(false);
   useEffect(() => {
     const el = cardRef.current;
@@ -70,6 +72,8 @@ export default function SearchResultCard({ result, revealDelay = 0 }: SearchResu
     return () => observer.disconnect();
   }, []);
   const hasPinterestImage = (isPinterest || result.source === "x") && result.imageUrl && !result.imageUrl.includes("favicon") && !pinImgError;
+  const [failedVideoUrl, setFailedVideoUrl] = useState<string>();
+  const videoUrl = isPinterest && result.videoUrl !== failedVideoUrl ? result.videoUrl : undefined;
   const screenshotUrl = result.source === "chrome" ? getScreenshotUrl(result.url) : null;
   const faviconUrl = getFaviconUrl(result.url);
 
@@ -78,12 +82,9 @@ export default function SearchResultCard({ result, revealDelay = 0 }: SearchResu
     : domain;
 
   return (
-    <a
+    <article
       ref={cardRef}
-      href={result.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="group flex flex-col bg-[#f4f4f4] rounded-2xl overflow-hidden"
+      className="group relative flex flex-col bg-[#f4f4f4] rounded-2xl overflow-hidden"
       style={{
         opacity: revealed ? 1 : 0,
         transform: revealed ? "translateY(0px)" : "translateY(22px)",
@@ -98,7 +99,15 @@ export default function SearchResultCard({ result, revealDelay = 0 }: SearchResu
         <div className={`relative w-full aspect-video rounded-xl overflow-hidden ${hasPinterestImage ? "bg-[#e8e8e8]" : "bg-gray-200"}`}>
 
           {/* Image */}
-          {hasPinterestImage ? (
+          {videoUrl ? (
+            revealed && <PinterestVideo
+              key={videoUrl}
+              src={videoUrl}
+              poster={result.imageUrl}
+              title={displayTitle}
+              onError={setFailedVideoUrl}
+            />
+          ) : hasPinterestImage ? (
             <Image
               src={upgradePinterestImageUrl(result.imageUrl!)}
               alt={result.title}
@@ -154,18 +163,21 @@ export default function SearchResultCard({ result, revealDelay = 0 }: SearchResu
           )}
 
           {/* Hover overlay — blur + Open button */}
-          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 backdrop-blur-[0px] group-hover:backdrop-blur-[3px] transition-all duration-300 flex items-center justify-center">
+          {!videoUrl && <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 backdrop-blur-[0px] group-hover:backdrop-blur-[3px] transition-all duration-300 flex items-center justify-center">
             <span className="opacity-0 group-hover:opacity-100 transition-all duration-200 delay-75 bg-white/90 text-gray-700 text-xs font-semibold px-5 py-2 rounded-full shadow-sm tracking-wide">
               Open
             </span>
-          </div>
+          </div>}
         </div>
       </div>
 
       {/* Title + meta */}
       <div className="px-3 pt-2.5 pb-3 flex flex-col gap-1">
         <h3 className="text-[12px] sm:text-[13px] font-semibold text-gray-700 leading-snug truncate">
-          {displayTitle}
+          <a href={result.url} target="_blank" rel="noopener noreferrer"
+             className={videoUrl ? "hover:underline" : "after:absolute after:inset-0"}>
+            {displayTitle}
+          </a>
         </h3>
         {result.source !== "x" && <div className="flex items-center justify-between gap-1">
           {!isPinterest && (
@@ -179,6 +191,68 @@ export default function SearchResultCard({ result, revealDelay = 0 }: SearchResu
           </span>
         </div>}
       </div>
-    </a>
+    </article>
+  );
+}
+
+function PinterestVideo({ src, poster, title, onError }: {
+  src: string;
+  poster?: string;
+  title: string;
+  onError: (src: string) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const isStream = /\.m3u8(?:[?#]|$)/i.test(src);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let wasVisible = false;
+    let shouldPlay = !reducedMotion.matches;
+    const observer = new IntersectionObserver(([entry]) => {
+      const isVisible = entry.intersectionRatio >= 0.5;
+      if (wasVisible && !isVisible) {
+        shouldPlay = !video.paused;
+        video.pause();
+      } else if (!wasVisible && isVisible && shouldPlay && !reducedMotion.matches) {
+        video.play().catch(() => {});
+      }
+      wasVisible = isVisible;
+    }, { threshold: 0.5 });
+    let disposed = false;
+    let hls: Hls | undefined;
+    if (!isStream || video.canPlayType("application/vnd.apple.mpegurl")) {
+      if (isStream) video.src = src;
+      observer.observe(video);
+    } else {
+      import("hls.js").then(({ default: Player }) => {
+        if (disposed) return;
+        if (!Player.isSupported()) {
+          onError(src);
+          return;
+        }
+        const player = new Player({ maxBufferLength: 10, maxMaxBufferLength: 20 });
+        hls = player;
+        player.on(Player.Events.ERROR, (_event, error) => {
+          if (error.fatal) onError(src);
+        });
+        player.on(Player.Events.MEDIA_ATTACHED, () => {
+          player.loadSource(src);
+          observer.observe(video);
+        });
+        player.attachMedia(video);
+      }).catch(() => { if (!disposed) onError(src); });
+    }
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      hls?.destroy();
+    };
+  }, [isStream, onError, src]);
+
+  return (
+    <video ref={videoRef} src={isStream ? undefined : src} poster={poster} aria-label={title}
+      className="absolute inset-0 h-full w-full object-contain"
+      preload="none" muted playsInline loop controls onError={() => onError(src)} />
   );
 }

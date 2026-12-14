@@ -21,7 +21,8 @@ import { browseXBookmarks, startXEmbeddings, xEmbeddingState, xEmbeddingCounts }
 const TTL = {
   NOTES: 1800,    // 30 min — notes list (no image_data, safe to cache longer)
   OM_LINKS: 1800, // 30 min — saved links
-  BROWSE: 86400,   // 24 hr — browse results (canvas fetches all bookmarks+pins)
+  BROWSE: 86400,   // 24 hr — canvas bulk browse
+  BOARD_PINS: 300, // Extension imports can add pins or fill in video URLs.
   ACTIVITY: 86400, // 24 hr — historical activity data never changes
 };
 
@@ -156,7 +157,7 @@ app.get('/browse', async (req, res) => {
     const folderOrBoard = (source === 'chrome' ? folder : board) ?? '';
     // Chrome writes directly to Supabase, so backend cache invalidation cannot
     // observe new bookmarks, moves or deletions. Always read fresh collections.
-    const cacheKey = `browse:${source}:${folderOrBoard}:${maxItems}`;
+    const cacheKey = `browse:v2:${source}:${folderOrBoard}:${maxItems}`;
     const cacheable = source === 'pinterest';
     res.setHeader('Cache-Control', 'no-store');
     if (cacheable) {
@@ -165,7 +166,9 @@ app.get('/browse', async (req, res) => {
     }
 
     const result = await browseSupabase(source, folderOrBoard, maxItems);
-    if (cacheable && result.results.length > 0) await setCache(cacheKey, result, TTL.BROWSE);
+    if (cacheable && result.results.length > 0) {
+      await setCache(cacheKey, result, folderOrBoard ? TTL.BOARD_PINS : TTL.BROWSE);
+    }
     res.json(result);
   } catch (err) {
     console.error('Browse error:', err);

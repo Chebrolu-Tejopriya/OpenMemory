@@ -658,6 +658,7 @@ export interface PinterestPinInsert {
   pin_id: string;
   pin_url: string;
   image_url: string;
+  video_url?: string;
   title: string;
   description: string | null;
   board_name: string;
@@ -808,14 +809,17 @@ export async function bulkInsertPinterestPins(
 
   for (let i = 0; i < pins.length; i += BATCH_SIZE) {
     const batch = pins.slice(i, i + BATCH_SIZE);
+    const rows = batch.some(pin => pin.video_url)
+      ? batch.map(pin => ({ ...pin, video_url: pin.video_url ?? null }))
+      : batch;
     let writeResult = await client.from('pinterest_pins')
-      .upsert(batch, { onConflict: 'pin_url', ignoreDuplicates: true }).select('id');
+      .upsert(rows, { onConflict: 'pin_url', ignoreDuplicates: true }).select('id');
     for (let attempt = 0; writeResult.error && attempt < 2; attempt++) {
       // Retrying must never overwrite an existing pin's embedding or metadata.
       if (writeResult.error.code && !writeResult.error.code.startsWith('PGRST') && !writeResult.error.code.startsWith('08')) break;
       await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
       writeResult = await client.from('pinterest_pins')
-        .upsert(batch, { onConflict: 'pin_url', ignoreDuplicates: true }).select('id');
+        .upsert(rows, { onConflict: 'pin_url', ignoreDuplicates: true }).select('id');
     }
     const { error, data } = writeResult;
 
@@ -866,6 +870,14 @@ export async function resyncPinterestBoard(
     const result = await bulkInsertPinterestPins(newPins);
     added = result.success;
     failed = result.failed;
+  }
+
+  for (const pin of pins) {
+    if (!pin.video_url || !existingUrls.has(pin.pin_url)) continue;
+    // Backfill the clip on re-import without overwriting the poster or embeddings.
+    const { error } = await client.from('pinterest_pins')
+      .update({ video_url: pin.video_url }).eq('pin_url', pin.pin_url).is('video_url', null);
+    if (error) throw new Error(error.message);
   }
 
   const total = await getPinterestPinsCountByBoard(boardUrl);

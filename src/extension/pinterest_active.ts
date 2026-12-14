@@ -4,7 +4,7 @@
  */
 
 import { PINTEREST_IMPORT_LIMIT, hasExtractionProgress, isBoardComplete } from './pinterest-import-policy';
-import { fetchBoardFeed, mergeFeedPin } from './pinterest-feed';
+import { fetchBoardFeed, findPinterestVideo, mergeFeedPin, pinterestVideoUrl } from './pinterest-feed';
 
 // ============== TYPES ==============
 interface ExtractedPin {
@@ -12,6 +12,7 @@ interface ExtractedPin {
   title: string;
   description?: string;
   imageUrl: string;
+  videoUrl?: string;
   pinUrl: string;
   source: 'pinterest';
   type: 'image';
@@ -147,6 +148,7 @@ function extractFromPwsData(seenIds: Set<string>): ExtractedPin[] {
           title: cleanText(obj?.title || obj?.grid_title),
           description: cleanText(obj?.description),
           imageUrl: normalizeImageUrl(imageUrl),
+          videoUrl: findPinterestVideo(obj),
           pinUrl: normalizePinUrl(obj?.link || '', pinId),
           source: 'pinterest',
           type: 'image'
@@ -190,11 +192,16 @@ function extractFromDomIncremental(
       if (!pinIdMatch) return;
 
       const pinId = pinIdMatch[1];
+      const container = anchor.closest('[data-test-id="pin"], [data-test-id="pinWrapper"], [data-grid-item]') || anchor;
+      const video = container.querySelector('video');
+      const videoUrl = pinterestVideoUrl(video?.currentSrc) || pinterestVideoUrl(video?.src) ||
+        pinterestVideoUrl(video?.querySelector('source')?.src);
 
       // Check if we already collected this pin (use pin ID for deduplication)
       if (collectedPinIds.has(pinId)) {
         // Lazy-loaded pins may now have an image even though their ID was seen earlier.
         const existing = resultsArray.find(pin => pin.pinId === pinId);
+        if (existing && videoUrl) existing.videoUrl = videoUrl;
         if (existing && !existing.imageUrl) fillMissingImages(collectedPinIds, [existing]);
         return;
       }
@@ -237,6 +244,7 @@ function extractFromDomIncremental(
           title: cleanText(img?.alt || ''),
           description: undefined,
           imageUrl: '', // Will be filled later if possible
+          videoUrl,
           pinUrl: normalizePinUrl(href, pinId),
           source: 'pinterest',
           type: 'image'
@@ -252,6 +260,7 @@ function extractFromDomIncremental(
         title: cleanText(img?.alt || ''),
         description: undefined,
         imageUrl: normalizeImageUrl(src),
+        videoUrl,
         pinUrl: normalizePinUrl(href, pinId),
         source: 'pinterest',
         type: 'image'
@@ -834,13 +843,16 @@ async function extractPinsWithProgress(
     }
     if (feed.error) console.warn('[Pinterest] Feed incomplete:', feed.error);
 
+    // The page hydration data can include video variants omitted by the grid feed.
+    const hydratedPins = new Map(extractFromPwsData(seenIds).map(pin => [pin.pinId, pin]));
+    for (const pin of allPins) pin.videoUrl ??= hydratedPins.get(pin.pinId)?.videoUrl;
+
     const feedComplete = feed.finished && feed.pins.every(pin => isValidUrl(pin.imageUrl)) &&
       (expectedPinCount === null || isBoardComplete(feed.pins.length, expectedPinCount));
     // A complete feed is authoritative; DOM recommendations are not board members.
     if (!feedComplete) {
       // Initial extraction from PWS data
-      const pwsPins = extractFromPwsData(seenIds);
-      pwsPins.forEach(pin => {
+      hydratedPins.forEach(pin => {
         if (!collectedPinIds.has(pin.pinId)) {
           collectedPinIds.add(pin.pinId);
           allPins.push(pin);

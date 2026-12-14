@@ -1279,6 +1279,7 @@ interface ExtractedPin {
   title: string;
   description?: string;
   imageUrl: string;
+  videoUrl?: string;
   pinUrl: string;
   source: 'pinterest';
   type: 'image';
@@ -1294,7 +1295,7 @@ async function ensurePinterestContentScript(tabId: number): Promise<void> {
 }
 
 async function uploadPinsToSupabase(
-  pins: Array<Pick<ExtractedPin, 'pinId' | 'pinUrl' | 'imageUrl' | 'title' | 'description'>>,
+  pins: Array<Pick<ExtractedPin, 'pinId' | 'pinUrl' | 'imageUrl' | 'videoUrl' | 'title' | 'description'>>,
   boardName: string,
   boardUrl: string,
   totalPins?: number | null
@@ -1320,6 +1321,7 @@ async function uploadPinsToSupabase(
       pin_id: extractPinId(pin.pinUrl),
       pin_url: pin.pinUrl,
       image_url: pin.imageUrl,
+      ...(pin.videoUrl ? { video_url: pin.videoUrl } : {}),
       title: pin.title || '',
       description: pin.description || null,
       board_name: boardName,
@@ -1959,7 +1961,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             maxPins
           });
 
-          const pins = (pinsResponse?.pins || []) as Array<{ pinId: string; title: string; description?: string; imageUrl: string; pinUrl: string }>;
+          const pins = (pinsResponse?.pins || []) as ExtractedPin[];
           if (!pins.length) {
             sendResponse({ success: false, error: pinsResponse?.stats?.apiError || 'No pins found for this board' });
             return;

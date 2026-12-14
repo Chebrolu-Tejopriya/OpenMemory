@@ -61,5 +61,21 @@ const noWait = async () => {};
   assert.equal(existing.description,'Existing description');
   const nested=pin(1);nested.related_pins=[pin(2)];
   assert.equal(parseFeedPins([nested]).length,1);
+  const mp4 = 'https://v.pinimg.com/videos/clip.mp4';
+  const [clip] = parseFeedPins([{ ...pin(3), videos: { video_list: {
+    V_HLS: { url: 'https://v.pinimg.com/videos/clip.m3u8' },
+    V_FAKE: { url: 'https://v.pinimg.com.example.com/clip.mp4' },
+    V_MP4: { url: mp4 },
+  } } }]);
+  assert.equal(clip.videoUrl, mp4);
+  mergeFeedPin(clip, parseFeedPins([pin(3)])[0]);
+  assert.equal(clip.videoUrl, mp4);
+  const [storyClip] = parseFeedPins([{ ...pin(4), story_pin_data: { pages: [
+    { blocks: [{}, { video: { video_list: { V_MP4: { url: mp4 } } } }] },
+  ] } }]);
+  assert.equal(storyClip.videoUrl, mp4);
+  const streamUrl = 'https://v.pinimg.com/videos/clip.m3u8';
+  const [stream] = parseFeedPins([{ ...pin(5), videos: { video_list: { V_HLS: { url: streamUrl } } } }]);
+  assert.equal(stream.videoUrl, streamUrl);
   console.log('Passed: 637 pins across board/section pages, same-session requests, canonical URLs, metadata enrichment, retries, stalled cursors and authentication errors.');
 })().catch(error=>{console.error(error);process.exitCode=1});

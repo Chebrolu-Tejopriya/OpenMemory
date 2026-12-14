@@ -4,6 +4,7 @@ export interface FeedPin {
   pinId: string;
   pinUrl: string;
   imageUrl: string;
+  videoUrl?: string;
   title: string;
   description?: string;
   source: 'pinterest';
@@ -13,9 +14,40 @@ export interface FeedPin {
 export function mergeFeedPin(existing: FeedPin, incoming: FeedPin): void {
   // Preserve metadata already collected; enrich incomplete DOM records from the feed.
   if (incoming.imageUrl) existing.imageUrl = incoming.imageUrl;
+  if (incoming.videoUrl) existing.videoUrl = incoming.videoUrl;
   if (incoming.title) existing.title = incoming.title;
   if (incoming.description) existing.description = incoming.description;
   existing.pinUrl = incoming.pinUrl;
+}
+
+export function pinterestVideoUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return;
+  try {
+    const url = new URL(value);
+    if (url.origin === 'https://v.pinimg.com' && /\.(mp4|m3u8)$/i.test(url.pathname)) return url.href;
+  } catch { /* Pinterest can supply empty or relative URLs. */ }
+}
+
+export function findPinterestVideo(value: any): string | undefined {
+  const lists = [value.videos?.video_list];
+  const pages = value.story_pin_data?.pages;
+  if (Array.isArray(pages)) {
+    for (const page of pages) {
+      if (!Array.isArray(page.blocks)) continue;
+      for (const block of page.blocks) lists.push(block.video?.video_list);
+    }
+  }
+  for (const list of lists) {
+    if (!list || typeof list !== 'object') continue;
+    let stream: string | undefined;
+    for (const variant of Object.values(list) as Array<{ url?: unknown } | null>) {
+      const url = pinterestVideoUrl(variant?.url);
+      if (!url) continue;
+      if (/\.mp4$/i.test(new URL(url).pathname)) return url;
+      stream ??= url;
+    }
+    if (stream) return stream;
+  }
 }
 
 export function parseFeedPins(data: unknown): FeedPin[] {
@@ -26,7 +58,8 @@ export function parseFeedPins(data: unknown): FeedPin[] {
       const image = ['orig', '736x', '564x', '474x', '236x'].map(key => value.images?.[key]?.url)
         .find(url => typeof url === 'string' && /^https?:\/\//.test(url));
       pins.push({ pinId: String(value.id), pinUrl: `https://www.pinterest.com/pin/${value.id}/`,
-        imageUrl: image || '', title: value.title || value.grid_title || value.description || '',
+        imageUrl: image || '', videoUrl: findPinterestVideo(value),
+        title: value.title || value.grid_title || value.description || '',
         description: value.description || value.closeup_description || '', source: 'pinterest', type: 'image' });
       return; // Do not import nested related pins or the owning board's thumbnail.
     }

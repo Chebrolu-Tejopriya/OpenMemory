@@ -206,6 +206,7 @@ interface SearchResult {
   source: string;
   score: number;
   imageUrl: string | null;
+  videoUrl?: string | null;
 }
 
 /**
@@ -788,11 +789,11 @@ export async function browseSupabase(
       const boardFilter = folderOrBoard
         ? `&board_name=eq.${encodeURIComponent(folderOrBoard)}`
         : '';
-      const all: Array<{ pin_id?: string; id?: string; pin_url: string; title: string | null; board_name: string | null; image_url: string | null; synced_at?: string | null }> = [];
+      const all: Array<{ pin_url: string; title: string | null; board_name: string | null; image_url: string | null; video_url: string | null }> = [];
       let offset = 0;
       while (true) {
         const response = await fetch(
-          `${SUPABASE_URL}/rest/v1/pinterest_pins?select=id,pin_id,pin_url,title,board_name,image_url,synced_at${boardFilter}&limit=${PAGE_SIZE}&offset=${offset}&order=synced_at.desc`,
+          `${SUPABASE_URL}/rest/v1/pinterest_pins?select=pin_url,title,board_name,image_url,video_url${boardFilter}&limit=${PAGE_SIZE}&offset=${offset}&order=synced_at.desc`,
           { method: 'GET', headers: requestHeaders }
         );
         if (!response.ok) break;
@@ -810,6 +811,7 @@ export async function browseSupabase(
           source: 'pinterest',
           score: 1,
           imageUrl: p.image_url || null,
+          videoUrl: p.video_url || null,
         }));
       return { results, total: results.length };
     }
